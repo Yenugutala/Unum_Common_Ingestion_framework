@@ -1,0 +1,29 @@
+{
+  "UNUM_INGEST_FINEOS": {
+    "Type": "Folder",
+    "ControlmServer": "ctm-prod",
+    "Application": "DataIngestion",
+    "SubApplication": "FINEOS",
+    "OrderMethod": "Automatic",
+    "FINEOS_CLAIM_EXTRACT_LOAD": {
+      "Type": "Job:Command",
+      "Command": "docker run edapi-async-downloader --object CLAIM --env %%ENV",
+      "RunAs": "svc_ingest",
+      "Host": "ingest-agents",
+      "Description": "FINEOS.CLAIM \u00b7 schema v1 \u00b7 request #2",
+      "When": {
+        "FromTime": "0000",
+        "ToTime": ">"
+      },
+      "Rerun": {
+        "Every": "2",
+        "Units": "Minutes"
+      },
+      "Notify": {
+        "Type": "Notify:NotOK",
+        "Message": "FINEOS_CLAIM_EXTRACT_LOAD failed \u2014 see CTL.RUN_LOG",
+        "Destination": "data-ops@unum.com"
+      }
+    }
+  }
+}
