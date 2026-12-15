@@ -5,9 +5,11 @@ from .adapters import ADAPTERS
 APPROVED = ("APPROVED", "AUTO_APPROVED")
 
 
-def submit(source, obj, requester, meta, schema, schedule):
-    rid = state.create_request(source, obj, requester, meta, schema, schedule)
-    routes = rules.route(source, meta)
+def submit(source, obj, requester, meta, schema, schedule, request_type="ONBOARD"):
+    if (open_id := state.open_request_for(source, obj)):
+        raise ValueError(f"Request #{open_id} for {source}.{obj} is still in progress")
+    rid = state.create_request(source, obj, requester, meta, schema, schedule, request_type)
+    routes = rules.route(source, meta, request_type)
     state.set_approvals(rid, routes)
     for r in routes:
         if r["status"] == "AUTO_APPROVED":
@@ -38,8 +40,11 @@ def open_pr(rid):
     req = state.get_request(rid)
     ad = ADAPTERS[req["source"]]
     files = ad.files(req)
-    branch = f"onboard/{req['source']}-{req['object']}-r{rid}".lower()
-    title = f"Onboard {req['source']}.{req['object']} (request #{rid})"
+    change = req["request_type"] == "SCHEMA_CHANGE"
+    branch = f"{'schema-change' if change else 'onboard'}/{req['source']}-{req['object']}-r{rid}".lower()
+    title = (f"Add columns {', '.join(c['column_name'] for c in req['meta']['new_columns'])} to "
+             f"{req['source']}.{req['object']} (request #{rid})" if change
+             else f"Onboard {req['source']}.{req['object']} (request #{rid})")
     body = "\n".join([f"Requested by {req['requester']}", "Approvals:"] +
                      [f"- {a['role']}: {a['status']} ({a['rule']})" for a in state.approvals(rid)])
     try:
@@ -68,9 +73,11 @@ def publish(rid):
         steps = ad.publish(req)
         for s in steps:
             state.add_event(rid, "PUBLISHING", s)
-        scheduler.register(key, req["schedule_json"]["trigger"])
+        if req["request_type"] == "ONBOARD":
+            scheduler.register(key, req["schedule_json"]["trigger"])
         nxt = scheduler.next_run(key)
-        state.add_event(rid, "PUBLISHING", f"Scheduled '{req['schedule_json']['frequency']}' — next run {nxt:%Y-%m-%d %H:%M:%S}")
+        if nxt:
+            state.add_event(rid, "PUBLISHING", f"Next scheduled run {nxt:%Y-%m-%d %H:%M:%S}")
         first = ad.run(key)
         state.set_status(rid, "LIVE", f"First load: {first}")
         return steps + [f"First load: {first}"]

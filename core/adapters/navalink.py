@@ -89,5 +89,9 @@ class NavalinkAdapter(Adapter):
                 "Debezium + Snowflake sink connector configs applied from main",
                 f"Debezium initial snapshot: {snap} events published to {topic}"]
 
+    def add_source_column(self, obj, name):
+        src.add_column(obj, name)
+        src.generate_changes(obj, 3)
+
     def run(self, key):
         return loaders.consume_stream(key)

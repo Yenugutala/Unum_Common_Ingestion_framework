@@ -11,4 +11,4 @@ fi
 .venv/bin/uvicorn main:app --app-dir mock_api --port 8000 --log-level warning &
 API_PID=$!
 trap 'kill $API_PID 2>/dev/null' EXIT
-.venv/bin/streamlit run portal/Home.py --server.headless true --browser.gatherUsageStats false
+.venv/bin/streamlit run portal/app.py --server.headless true --browser.gatherUsageStats false

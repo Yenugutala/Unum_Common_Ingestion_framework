@@ -265,7 +265,7 @@ def consume_stream(key):
         data_cols = [c for c in frame.columns if not c.startswith("_")]
         if rows:
             frame[data_cols] = frame[data_cols].astype(object).where(frame[data_cols].notna(), None)
-        added = [c for c in data_cols if c not in wh.columns("raw", key)]
+        added = [c for c in data_cols if c not in wh.columns(*raw.split("."))]
         expected = [e["column_name"] for e in wh.expected(key)]
         with wh.wh() as c:
             for col in added:  # schema evolution, as the Snowflake sink does with ENABLE_SCHEMA_EVOLUTION

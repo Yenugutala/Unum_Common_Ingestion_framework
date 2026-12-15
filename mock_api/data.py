@@ -60,17 +60,38 @@ WORKDAY = {
 }
 
 
+def extra_value(name):
+    n = name.upper()
+    if "DATE" in n:
+        return _date
+    if any(x in n for x in ("AMOUNT", "SCORE", "RATE")):
+        return lambda: f"{R.uniform(1, 999):.2f}"
+    return lambda: R.choice(["WEB", "PHONE", "BRANCH", "PARTNER"])
+
+
 class Store:
     """In-memory source system that keeps changing between calls."""
 
     def __init__(self, spec, n):
-        self.spec, self.next_id = spec, n + 1
-        self.rows = {r[spec["pk"]]: r for r in (spec["make"](i) for i in range(1, n + 1))}
+        self.spec, self.next_id, self.extra = spec, n + 1, {}
+        self.rows = {r[spec["pk"]]: r for r in (self.make(i) for i in range(1, n + 1))}
+
+    def make(self, i):
+        row = self.spec["make"](i)
+        row.update({c: f() for c, f in self.extra.items()})
+        return row
+
+    def add_column(self, name):
+        """Persistent source schema change: every row (existing and future) now carries the column."""
+        f = extra_value(name)
+        self.extra[name] = f
+        for r in self.rows.values():
+            r[name] = f()
 
     def activity(self, inserts=3, updates=2, deletes=0, stamp=True):
         pk = self.spec["pk"]
         for key in R.sample(list(self.rows), min(updates, len(self.rows))):
-            row = self.spec["make"](0)
+            row = self.make(0)
             row[pk] = key
             self.rows[key] = row
             if stamp:
@@ -78,7 +99,7 @@ class Store:
         for key in R.sample(list(self.rows), min(deletes, len(self.rows))):
             del self.rows[key]
         for _ in range(inserts):
-            row = self.spec["make"](self.next_id)
+            row = self.make(self.next_id)
             if stamp:
                 row["LAST_UPDATED"] = _now()
             self.rows[row[pk]] = row

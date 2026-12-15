@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, request_
 CREATE TABLE IF NOT EXISTS prs(id INTEGER PRIMARY KEY AUTOINCREMENT, request_id INTEGER, number INTEGER, branch TEXT,
   title TEXT, status TEXT, url TEXT, files TEXT, diff TEXT, created_at TEXT, merged_at TEXT);
 CREATE TABLE IF NOT EXISTS scenarios(object_key TEXT PRIMARY KEY, scenario TEXT);
+CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 """
+OPEN_STATUSES = ("SUBMITTED", "PENDING_APPROVAL", "APPROVED", "PR_OPEN", "MERGED")
 JSON_COLS = ("meta", "schema_json", "schedule_json", "files")
 
 
@@ -38,6 +40,27 @@ def db():
 def init():
     with db() as c:
         c.executescript(DDL)
+        cols = [r[1] for r in c.execute("PRAGMA table_info(requests)")]
+        if "request_type" not in cols:
+            c.execute("ALTER TABLE requests ADD COLUMN request_type TEXT DEFAULT 'ONBOARD'")
+
+
+def get_setting(k, default=None):
+    with db() as c:
+        row = c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+    return row[0] if row else default
+
+
+def set_setting(k, v):
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (k, v))
+
+
+def open_request_for(source, obj):
+    with db() as c:
+        row = c.execute(f"SELECT id FROM requests WHERE source=? AND object=? AND status IN "
+                        f"({','.join('?' * len(OPEN_STATUSES))})", (source, obj, *OPEN_STATUSES)).fetchone()
+    return row[0] if row else None
 
 
 def _d(row):
@@ -54,13 +77,15 @@ def _j(v):
     return json.dumps(v) if isinstance(v, (dict, list)) else v
 
 
-def create_request(source, obj, requester, meta, schema, schedule):
+def create_request(source, obj, requester, meta, schema, schedule, request_type="ONBOARD"):
     with db() as c:
         cur = c.execute("INSERT INTO requests(source, object, status, requester, meta, schema_json, schedule_json, "
-                        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                        (source, obj, "SUBMITTED", requester, _j(meta), _j(schema), _j(schedule), now(), now()))
+                        "created_at, updated_at, request_type) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (source, obj, "SUBMITTED", requester, _j(meta), _j(schema), _j(schedule), now(), now(),
+                         request_type))
         rid = cur.lastrowid
-    add_event(rid, "SUBMITTED", f"{requester} requested {source}.{obj}")
+    what = "onboarding of" if request_type == "ONBOARD" else "schema change for"
+    add_event(rid, "SUBMITTED", f"{requester} requested {what} {source}.{obj}")
     return rid
 
 

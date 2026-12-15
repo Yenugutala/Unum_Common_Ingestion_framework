@@ -58,6 +58,9 @@ class WorkdayAdapter(Adapter):
         return [f"OpenFlow parameter context '{cfg['openflow']['parameter_context']}' deployed by service account",
                 f"OFL → RAW standard copy registered for {cfg['object_name']}"]
 
+    def add_source_column(self, obj, name):
+        requests.post(f"{MOCK_API}/admin/workday/{obj}/columns", json={"name": name}, timeout=10).raise_for_status()
+
     def run(self, key):
         reg = wh.registry(key)
         if loaders.busy(key):

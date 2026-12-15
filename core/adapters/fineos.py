@@ -55,6 +55,9 @@ class FineosAdapter(Adapter):
     def on_publish(self, cfg):
         return [f"Java extractor will pick up {cfg['object_name']} from ctl.source_registry on its next cycle"]
 
+    def add_source_column(self, obj, name):
+        requests.post(f"{MOCK_API}/admin/fineos/{obj}/columns", json={"name": name}, timeout=10).raise_for_status()
+
     def run(self, key):
         reg = wh.registry(key)
         if loaders.busy(key):

@@ -79,6 +79,24 @@ def workday_raas(report: str, scenario: str = "normal", preview: bool = False):
     return {"Report_Entry": rows}
 
 
+class NewColumn(BaseModel):
+    name: str
+
+
+@app.get("/admin/{system}/{obj}/columns")
+def source_columns(system: str, obj: str):
+    store = (FINEOS_STORES if system == "fineos" else WORKDAY_STORES).get(obj) or _404()
+    return list(next(iter(store.rows.values())))
+
+
+@app.post("/admin/{system}/{obj}/columns")
+def add_source_column(system: str, obj: str, col: NewColumn):
+    """Demo hook: the source team adds a column (persists for all later extracts)."""
+    store = (FINEOS_STORES if system == "fineos" else WORKDAY_STORES).get(obj) or _404()
+    store.add_column(col.name.upper())
+    return {"object": obj, "columns": list(next(iter(store.rows.values())))}
+
+
 def _apply_scenario(rows, scenario, pk):
     rows = [dict(r) for r in rows]
     if not rows:

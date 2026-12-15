@@ -3,11 +3,22 @@ import json
 import ui
 import streamlit as st
 
-from core import broker, loaders, scheduler, state, warehouse as wh
+from core import broker, controlm, repo, rules, loaders, scheduler, state, warehouse as wh
 from core.adapters import ADAPTERS, run_object
 from mock_sources import navalink
 
-ui.page("Ops", "📊", "One run log, one set of checks and alerts for every source. Simulate failures here.")
+ui.head("Platform · Operations", "Operations",
+        "One run log, one set of checks and alerts for every source. Simulate source behaviour and failures here.")
+
+with st.container(border=True):
+    c1, c2 = st.columns([2, 3])
+    on = c1.toggle("Pre-approval rules", value=rules.preapproval_enabled(),
+                   help="When on, routine requests (Internal data, small dbo tables, Workday pattern) skip review.")
+    if on != rules.preapproval_enabled():
+        state.set_setting("preapproval", "on" if on else "off")
+        st.rerun()
+    c2.markdown('<div class="muted">Off for the demo so every request goes through the approval queue. Turn on to '
+                'show how agreed rules remove routine approvals.</div>', unsafe_allow_html=True)
 
 reg = wh.df("SELECT * FROM ctl.source_registry WHERE active ORDER BY source_system, object_name")
 if reg.empty:
@@ -22,15 +33,17 @@ for r in reg.itertuples():
     lr = last.loc[r.object_key] if r.object_key in last.index else None
     nxt = scheduler.next_run(r.object_key)
     rows.append({"Object": r.object_key, "Pattern": r.pattern, "Policy": r.schema_policy,
-                 "Last run": f"{ui.RUN_COLORS.get(lr.status, '•')} {lr.status}" if lr is not None else "-",
+                 "Last run": ui.STATUS.get(lr.status, (lr.status,))[0] if lr is not None else "-",
                  "Last run at": lr.started_at if lr is not None else None,
                  "Watermark": wm.loc[r.object_key].last_hwm if r.object_key in wm.index else None,
                  "Next run": f"{nxt:%H:%M:%S}" if nxt else "paused",
                  "Next-run scenario": state.peek_scenario(r.object_key)})
-st.dataframe(rows, hide_index=True, width="stretch")
+with st.container(border=True):
+    ui.section("Live objects")
+    st.dataframe(rows, hide_index=True, width="stretch")
 
-tabs = st.tabs(["▶️ Run & simulate", "📜 Run log", "🧪 Data quality", "🚨 Alerts", "♻️ Quarantine & sweeper",
-                "🔎 Data browser"])
+tabs = st.tabs(["Run & simulate", "Run log", "Data quality", "Alerts", "Quarantine & sweeper", "Control-M",
+                "Data browser"])
 
 with tabs[0]:
     key = st.selectbox("Object", list(reg.object_key))
@@ -125,9 +138,17 @@ with tabs[4]:
         st.rerun()
 
 with tabs[5]:
+    st.markdown('<div class="muted">Jobs-as-code generated in each PR and deployed through the Control-M Automation '
+                'API on merge. The portal scheduler runs them in this demo.</div>', unsafe_allow_html=True)
+    for path in repo.list_main("controlm/"):
+        with st.expander(path, expanded=True):
+            st.code(repo.read_main(path), language="json")
+    st.caption(controlm.__doc__)
+
+with tabs[6]:
     tables = wh.df("SELECT table_schema || '.' || table_name AS t FROM information_schema.tables "
-                   "WHERE table_schema IN ('raw','stg','ofl','ctl') ORDER BY 1")["t"].tolist()
+                   "WHERE table_schema NOT IN ('information_schema','pg_catalog','main') ORDER BY 1")["t"].tolist()
     t = st.selectbox("Table", tables)
     st.caption(f"{wh.one(f'SELECT COUNT(*) FROM {t}')[0]} rows")
-    st.dataframe(wh.df(f"SELECT * FROM {t} ORDER BY _ingest_ts DESC LIMIT 200" if t.startswith("raw")
+    st.dataframe(wh.df(f"SELECT * FROM {t} ORDER BY _ingest_ts DESC LIMIT 200" if "_ingest_ts" in wh.columns(*t.split("."))
                        else f"SELECT * FROM {t} LIMIT 200"), hide_index=True, width="stretch")
