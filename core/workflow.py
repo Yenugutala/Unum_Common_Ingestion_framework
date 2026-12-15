@@ -1,0 +1,79 @@
+"""Request lifecycle: submit → parallel approvals → PR → merge → publish → live."""
+from . import repo, rules, scheduler, state
+from .adapters import ADAPTERS
+
+APPROVED = ("APPROVED", "AUTO_APPROVED")
+
+
+def submit(source, obj, requester, meta, schema, schedule):
+    rid = state.create_request(source, obj, requester, meta, schema, schedule)
+    routes = rules.route(source, meta)
+    state.set_approvals(rid, routes)
+    for r in routes:
+        if r["status"] == "AUTO_APPROVED":
+            state.add_event(rid, "AUTO_APPROVED", f"{r['role']} — {r['rule']}")
+    waiting = [r["role"] for r in routes if r["status"] == "PENDING"]
+    state.set_status(rid, "PENDING_APPROVAL", f"Waiting for: {', '.join(waiting)}" if waiting
+                     else "All approvals satisfied by pre-approval rules")
+    _advance(rid)
+    return rid
+
+
+def decide(rid, role, approve, comment, who):
+    state.decide(rid, role, "APPROVED" if approve else "REJECTED", comment)
+    state.add_event(rid, "APPROVED" if approve else "REJECTED", f"{role} ({who}): {comment or 'no comment'}")
+    if not approve:
+        state.set_status(rid, "REJECTED", f"Rejected by {role}")
+        return
+    _advance(rid)
+
+
+def _advance(rid):
+    if all(a["status"] in APPROVED for a in state.approvals(rid)):
+        state.set_status(rid, "APPROVED", "All approvals in place — raising pull request")
+        open_pr(rid)
+
+
+def open_pr(rid):
+    req = state.get_request(rid)
+    ad = ADAPTERS[req["source"]]
+    files = ad.files(req)
+    branch = f"onboard/{req['source']}-{req['object']}-r{rid}".lower()
+    title = f"Onboard {req['source']}.{req['object']} (request #{rid})"
+    body = "\n".join([f"Requested by {req['requester']}", "Approvals:"] +
+                     [f"- {a['role']}: {a['status']} ({a['rule']})" for a in state.approvals(rid)])
+    try:
+        number, url, diff = repo.open_pr(branch, files, title, body)
+    except Exception as e:
+        state.set_status(rid, "PR_FAILED", f"Could not open PR: {e}")
+        return None
+    pr_id = state.create_pr(rid, number, branch, title, url, list(files), diff)
+    state.set_status(rid, "PR_OPEN", f"PR #{number or pr_id} opened on branch {branch}")
+    return pr_id
+
+
+def merge_pr(pr_id, who):
+    pr = state.get_pr(pr_id)
+    sha = repo.merge(pr["branch"], pr["title"], pr["number"])
+    state.update_pr(pr_id, status="MERGED", merged_at=state.now())
+    state.set_status(pr["request_id"], "MERGED", f"PR approved by {who} and merged to main ({sha})")
+    return publish(pr["request_id"])
+
+
+def publish(rid):
+    req = state.get_request(rid)
+    ad = ADAPTERS[req["source"]]
+    key = ad.key(req["object"])
+    try:
+        steps = ad.publish(req)
+        for s in steps:
+            state.add_event(rid, "PUBLISHING", s)
+        scheduler.register(key, req["schedule_json"]["trigger"])
+        nxt = scheduler.next_run(key)
+        state.add_event(rid, "PUBLISHING", f"Scheduled '{req['schedule_json']['frequency']}' — next run {nxt:%Y-%m-%d %H:%M:%S}")
+        first = ad.run(key)
+        state.set_status(rid, "LIVE", f"First load: {first}")
+        return steps + [f"First load: {first}"]
+    except Exception as e:
+        state.set_status(rid, "PUBLISH_FAILED", str(e)[:500])
+        raise
