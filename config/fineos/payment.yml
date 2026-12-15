@@ -1,0 +1,52 @@
+source_system: FINEOS
+object_name: PAYMENT
+pattern: BATCH_CSV
+status: ACTIVE
+request_id: 2
+requested_by: kiran.y
+owner: fineos-data-team@unum.com
+classification: Internal
+target_schema: raw
+schema_version: 1
+schedule:
+  frequency: Every 2 minutes (demo)
+  trigger:
+    type: interval
+    minutes: 2
+load:
+  type: INCREMENTAL
+  primary_keys:
+  - PAYMENT_ID
+  watermark_column: LAST_UPDATED
+  lookback_minutes: 10
+  volume_drop_pct: null
+schema_policy: STRICT
+api:
+  url: /edapi/async/payment
+  watermark_param: lastUpdatedFrom
+columns:
+- name: PAYMENT_ID
+  type: VARCHAR
+  nullable: false
+  pk: true
+- name: CLAIM_ID
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: AMOUNT
+  type: DECIMAL(18,2)
+  nullable: false
+  pk: false
+- name: PAYMENT_DATE
+  type: DATE
+  nullable: false
+  pk: false
+- name: PAYMENT_METHOD
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: LAST_UPDATED
+  type: TIMESTAMP
+  nullable: false
+  pk: false
+excluded_columns: []
