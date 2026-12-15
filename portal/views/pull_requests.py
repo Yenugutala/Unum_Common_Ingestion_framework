@@ -2,7 +2,7 @@ import pandas as pd
 import ui
 import streamlit as st
 
-from core import state, warehouse as wh, workflow
+from core import repo, state, warehouse as wh, workflow
 from core.adapters import ADAPTERS
 from core.config import PR_MODE
 
@@ -29,21 +29,46 @@ with st.container(border=True):
     st.markdown(f'{ui.pill(pr["status"])} &nbsp; <code>{pr["branch"]}</code> → <code>main</code> &nbsp; '
                 f'<span class="muted">opened {pr["created_at"]} · requested by {req["requester"]}</span>',
                 unsafe_allow_html=True)
-    if PR_MODE == "github":
-        st.markdown(f"[Open on GitHub]({pr['url']})")
-    t1, t2, t3 = st.tabs([f"Files changed ({len(pr['files'])})", "Diff", "Approvals"])
+    if PR_MODE == "github" and pr["url"]:
+        b1, b2, b3, _ = st.columns([1, 1, 1, 2])
+        b1.link_button(f"Open PR #{pr['number']} on GitHub", pr["url"], icon=":material/open_in_new:", type="primary")
+        b2.link_button("Files changed", f"{pr['url']}/files", icon=":material/difference:")
+        b3.link_button("Repository", repo.repo_url(), icon=":material/folder_open:")
+        if pr["status"] == "OPEN":
+            try:
+                gh_state = repo.pr_state(pr["number"])
+                st.markdown(f'<span class="muted">GitHub status:</span> <b>{gh_state}</b>', unsafe_allow_html=True)
+            except Exception as e:
+                st.warning(f"Could not read PR status from GitHub: {e}")
+    else:
+        st.info("Local PR mode — the PR lives in `runtime/config-repo`. Set `PR_MODE=github` in `.env` to raise real "
+                "PRs on GitHub (see README).", icon=":material/info:")
+    t1, t2, t3, t4 = st.tabs([f"Files changed ({len(pr['files'])})", "Diff", "Approvals", "Repository (main)"])
     with t1:
-        st.markdown("\n".join(f"- `{f}`" for f in pr["files"]))
+        for f in pr["files"]:
+            with st.expander(f"`{f}`"):
+                content = (repo.read_main(f) if pr["status"] == "MERGED"
+                           else repo.repo().git.show(f"{pr['branch']}:{f}"))
+                st.code(content or "", language="sql" if f.endswith(".sql") else
+                        "json" if f.endswith(".json") else "yaml")
     with t2:
         st.code(pr["diff"], language="diff")
     with t3:
         st.dataframe(pd.DataFrame(state.approvals(req["id"]))[["role", "status", "rule", "comment", "ts"]],
                      hide_index=True, width="stretch")
+    with t4:
+        files = repo.list_main()
+        st.caption(f"{len(files)} files on main" + (f" · {repo.repo_url()}" if repo.repo_url() else ""))
+        f = st.selectbox("File", files, key="repo_file")
+        if f:
+            st.code(repo.read_main(f) or "", language="sql" if f.endswith(".sql") else
+                    "json" if f.endswith(".json") else "yaml")
 
     if pr["status"] == "OPEN":
-        label = "Approve & merge PR" if PR_MODE == "local" else "Check GitHub merge status & publish"
+        label = "Approve & merge PR" if PR_MODE == "local" else "Merge on GitHub & deploy"
         if PR_MODE == "github":
-            st.caption("Review and merge the PR on GitHub, then publish from here.")
+            st.caption("Merges the PR through the GitHub API (or, if a reviewer already merged it on github.com, "
+                       "just deploys).")
         if st.button(label, type="primary", icon=":material/merge:"):
             try:
                 with st.spinner("Merging → deploying from main → Control-M → first load…"):

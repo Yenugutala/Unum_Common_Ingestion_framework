@@ -58,6 +58,17 @@ simulation, the run log, data-quality results, alerts, quarantine and replay, th
 Drop the logo files at `portal/assets/unum.png` and `portal/assets/sigmoid.png` (jpg, svg and webp also work).
 Until then, text wordmarks are shown.
 
+### Real GitHub PRs
+1. Create an **empty** GitHub repo, e.g. `ingestion-config` (default branch `main`).
+2. Create a fine-grained token for that repo only, with **Contents: Read and write** and **Pull requests: Read and write**.
+3. In `.env`: `PR_MODE=github`, `GITHUB_REPO=<owner>/ingestion-config`, `GITHUB_TOKEN=<token>`.
+4. `./run.sh --reset`
+
+Each approval then pushes a branch and opens a real PR. The portal shows *Open PR on GitHub* links on the Approval
+queue, Pull requests and Tracker screens. *Merge on GitHub & deploy* merges through the GitHub API. If a reviewer
+already merged the PR on github.com, the same button just deploys. Publishing always reads from `origin/main`.
+Note: the token is stored in `runtime/config-repo/.git/config` as part of the remote URL (gitignored, local only).
+
 ### Control-M
 Every PR includes `controlm/<source>_ingestion.json` (Control-M Automation API jobs-as-code, one folder per source).
 On merge it is deployed: really, when `CTM_ENDPOINT` and `CTM_TOKEN` are set in `.env`, otherwise simulated.

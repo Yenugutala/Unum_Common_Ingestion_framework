@@ -20,6 +20,8 @@ if done := ss.get("ap_done"):
         if pr:
             st.markdown(f"Pull request **{pr['title']}** created on branch `{pr['branch']}` with "
                         f"{len(pr['files'])} file(s).")
+            if pr["url"]:
+                st.link_button(f"Open PR #{pr['number']} on GitHub", pr["url"], icon=":material/open_in_new:")
             if st.button("Review pull request", type="primary", icon=":material/merge:"):
                 ss.pop("ap_done")
                 ui.goto("prs", pr_focus=pr["id"])

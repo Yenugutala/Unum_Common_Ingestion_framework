@@ -46,6 +46,8 @@ with st.container(border=True):
         if pr := state.pr_for_request(rid):
             st.markdown(f'<div class="kv"><b>PR</b> {pr["title"]} · {ui.pill(pr["status"])}</div>',
                         unsafe_allow_html=True)
+            if pr["url"]:
+                st.link_button(f"Open PR #{pr['number']} on GitHub", pr["url"], icon=":material/open_in_new:")
     with c2:
         ui.section("Timeline")
         st.dataframe(pd.DataFrame(state.events(rid))[["ts", "status", "message"]], hide_index=True,

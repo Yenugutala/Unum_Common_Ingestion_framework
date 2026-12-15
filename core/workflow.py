@@ -53,7 +53,7 @@ def open_pr(rid):
         state.set_status(rid, "PR_FAILED", f"Could not open PR: {e}")
         return None
     pr_id = state.create_pr(rid, number, branch, title, url, list(files), diff)
-    state.set_status(rid, "PR_OPEN", f"PR #{number or pr_id} opened on branch {branch}")
+    state.set_status(rid, "PR_OPEN", f"PR #{number or pr_id} opened on branch {branch}" + (f" — {url}" if url else ""))
     return pr_id
 
 
@@ -61,7 +61,7 @@ def merge_pr(pr_id, who):
     pr = state.get_pr(pr_id)
     sha = repo.merge(pr["branch"], pr["title"], pr["number"])
     state.update_pr(pr_id, status="MERGED", merged_at=state.now())
-    state.set_status(pr["request_id"], "MERGED", f"PR approved by {who} and merged to main ({sha})")
+    state.set_status(pr["request_id"], "MERGED", f"PR #{pr['number'] or pr_id} approved by {who} and merged to main ({sha})")
     return publish(pr["request_id"])
 
 
