@@ -50,3 +50,4 @@ columns:
   nullable: false
   pk: false
 excluded_columns: []
+schema_source: Detected from a sample extract
