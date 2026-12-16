@@ -1,0 +1,52 @@
+source_system: FINEOS
+object_name: PARTY
+pattern: BATCH_CSV
+status: ACTIVE
+request_id: 3
+requested_by: kiran.y
+owner: fineos-data-team@unum.com
+classification: Internal
+target_schema: raw
+schema_version: 1
+schedule:
+  frequency: Every 2 minutes (demo)
+  trigger:
+    type: interval
+    minutes: 2
+load:
+  type: INCREMENTAL
+  primary_keys:
+  - PARTY_ID
+  watermark_column: LAST_UPDATED
+  lookback_minutes: 10
+  volume_drop_pct: null
+schema_policy: STRICT
+api:
+  url: /edapi/async/party
+  watermark_param: lastUpdatedFrom
+columns:
+- name: PARTY_ID
+  type: VARCHAR
+  nullable: false
+  pk: true
+- name: FIRST_NAME
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: LAST_NAME
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: DATE_OF_BIRTH
+  type: DATE
+  nullable: false
+  pk: false
+- name: STATE
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: LAST_UPDATED
+  type: TIMESTAMP
+  nullable: false
+  pk: false
+excluded_columns: []
