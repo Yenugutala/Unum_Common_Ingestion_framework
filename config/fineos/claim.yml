@@ -1,0 +1,53 @@
+source_system: FINEOS
+object_name: CLAIM
+pattern: BATCH_CSV
+status: ACTIVE
+request_id: 1
+requested_by: kiran.y
+owner: fineos-data-team@unum.com
+classification: Internal
+target_schema: raw
+schema_version: 1
+schedule:
+  frequency: Every 2 minutes (demo)
+  trigger:
+    type: interval
+    minutes: 2
+load:
+  type: INCREMENTAL
+  primary_keys:
+  - CLAIM_ID
+  watermark_column: LAST_UPDATED
+  lookback_minutes: 10
+  volume_drop_pct: null
+schema_policy: STRICT
+api:
+  url: /edapi/async/claim
+  watermark_param: lastUpdatedFrom
+columns:
+- name: CLAIM_ID
+  type: VARCHAR
+  nullable: false
+  pk: true
+- name: POLICY_ID
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: CLAIM_STATUS
+  type: VARCHAR
+  nullable: false
+  pk: false
+- name: CLAIM_AMOUNT
+  type: DECIMAL(18,2)
+  nullable: false
+  pk: false
+- name: INCIDENT_DATE
+  type: DATE
+  nullable: false
+  pk: false
+- name: LAST_UPDATED
+  type: TIMESTAMP
+  nullable: false
+  pk: false
+excluded_columns: []
+schema_source: Detected from a sample extract
